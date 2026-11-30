@@ -60,6 +60,7 @@ internal data class AmbientSeek(val sequence: Int, val previousTimestamp: Long)
 private data class AmbientDemand(
     val mode: PlayerAmbientMode,
     val playing: Boolean,
+    val buffering: Boolean,
     val seek: AmbientSeek?,
     val firstFrame: Int,
 )
@@ -97,12 +98,14 @@ internal fun CapturePlayerAmbient(
     mediaUrl: String,
     firstFrame: Int,
     seek: AmbientSeek?,
+    buffering: Boolean,
     keepFrameWhenHidden: Boolean = false,
     barOptions: VideoBarOptions = VideoBarOptions(preserve = true),
     allowCrop: Boolean = true,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentPlaying by rememberUpdatedState(playing)
+    val currentBuffering by rememberUpdatedState(buffering)
     val currentSeek by rememberUpdatedState(seek)
     val currentFirstFrame by rememberUpdatedState(firstFrame)
     val currentFps by rememberUpdatedState(liveFps)
@@ -129,11 +132,15 @@ internal fun CapturePlayerAmbient(
             var completedSeek: AmbientSeek? = null
             try {
                 snapshotFlow {
-                    AmbientDemand(currentMode, currentPlaying, currentSeek, if (currentPlaying) 0 else currentFirstFrame)
+                    AmbientDemand(
+                        currentMode, currentPlaying, currentBuffering, currentSeek,
+                        if (currentPlaying) 0 else currentFirstFrame,
+                    )
                 }.collectLatest { demand ->
                     if (demand.mode == PlayerAmbientMode.Off) state.frame = null
                     val pendingSeek = demand.seek?.takeUnless { it == completedSeek }
-                    if (pendingSeek != null) capture.resetFrame()
+                    if (pendingSeek != null) capture.resetSampling()
+                    if (demand.buffering) return@collectLatest
                     if (demand.playing) {
                         capture.awaitSeek(pendingSeek)
                         completedSeek = demand.seek
@@ -142,8 +149,7 @@ internal fun CapturePlayerAmbient(
                         } else {
                             capture.sampleDynamic(demand.mode)
                         }
-                    } else {
-                        capture.samplePaused(demand.mode, pendingSeek)
+                    } else if (capture.samplePaused(demand.mode, pendingSeek)) {
                         completedSeek = demand.seek
                     }
                 }
@@ -169,19 +175,17 @@ private class AmbientCapture(
     private var buffer: Bitmap? = null
     private var detectionBuffer: Bitmap? = null
     private var detectionPixels = IntArray(0)
-    private var tracker = VideoBarTracker()
+    private val tracker = VideoBarTracker(options)
     private var lastDetectionTime = -BAR_DETECTION_INTERVAL_MS
     private var lastDetectionTimestamp = 0L
     private var hasSample = false
     private val projection = AmbientProjection()
 
-    fun resetFrame() {
-        tracker = VideoBarTracker()
+    fun resetSampling() {
+        tracker.resetCandidates()
         lastDetectionTime = -BAR_DETECTION_INTERVAL_MS
         lastDetectionTimestamp = 0L
         hasSample = false
-        state.barLayout = VideoBarLayout()
-        state.frame = null
     }
 
     private fun currentSurface(): SurfaceTexture? {
@@ -190,7 +194,7 @@ private class AmbientCapture(
             surfaceCopy?.close()
             surfaceCopy = null
             surfaceTexture = surface
-            resetFrame()
+            resetSampling()
         }
         return surface
     }
@@ -243,15 +247,15 @@ private class AmbientCapture(
         }
     }
 
-    suspend fun samplePaused(mode: PlayerAmbientMode, seek: AmbientSeek?) {
+    suspend fun samplePaused(mode: PlayerAmbientMode, seek: AmbientSeek?): Boolean {
         currentSurface()
         val frameMatchesMode = when (mode) {
             PlayerAmbientMode.Off -> true
             PlayerAmbientMode.Dynamic -> state.frame is AmbientFrame.Palette
             PlayerAmbientMode.Live -> state.frame is AmbientFrame.Projection
         }
-        if (seek == null && hasSample && frameMatchesMode && state.barLayout == barLayout()) return
-        withTimeoutOrNull(3_000L) {
+        if (seek == null && hasSample && frameMatchesMode && state.barLayout == barLayout()) return true
+        return withTimeoutOrNull(3_000L) {
             while (true) {
                 withFrameNanos { it }
                 val surface = currentSurface() ?: continue
@@ -261,7 +265,8 @@ private class AmbientCapture(
                 publish(result)
                 break
             }
-        }
+            true
+        } ?: false
     }
 
     private suspend fun readFrame(
@@ -272,8 +277,8 @@ private class AmbientCapture(
         val timestamp = surface.timestamp
         if (timestamp == 0L) return null
         val now = SystemClock.elapsedRealtime()
-        val shouldDetect = detectBars && (paused ||
-            (timestamp != lastDetectionTimestamp && now - lastDetectionTime >= BAR_DETECTION_INTERVAL_MS))
+        val shouldDetect = detectBars && timestamp != lastDetectionTimestamp &&
+            (paused || now - lastDetectionTime >= BAR_DETECTION_INTERVAL_MS)
         if (mode == PlayerAmbientMode.Off && !shouldDetect) return null
         val limit = when {
             shouldDetect -> BAR_SAMPLE_LIMIT
@@ -294,14 +299,14 @@ private class AmbientCapture(
         if (shouldDetect) {
             val (width, height) = size
             if (detectionPixels.size < width * height) detectionPixels = IntArray(width * height)
-            lastDetectionTimestamp = timestamp
-            lastDetectionTime = now
             val bars = withContext(Dispatchers.Default) {
                 bitmap.getPixels(detectionPixels, 0, width, 0, 0, width, height)
                 detectAmbientBlackBars(detectionPixels, width, height, options.detectColored, strict = paused)
             }
             if (currentSurface() !== surface) return null
             tracker.update(bars.normalized(width, height), width, height, paused)
+            lastDetectionTimestamp = timestamp
+            lastDetectionTime = now
         }
         val layout = barLayout()
         val area = layout.crop.bitmapBounds(size)

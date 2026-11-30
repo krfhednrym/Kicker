@@ -161,11 +161,13 @@ class MainActivity : ComponentActivity() {
         private set
     internal var openDownloadsRequested by mutableStateOf(false)
     internal var pendingKickLink by mutableStateOf<String?>(null)
+    internal var pendingLauncherDestination by mutableStateOf<LauncherDestination?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == RecordingDownloadService.ACTION_OPEN_DOWNLOADS) openDownloadsRequested = true
         receiveKickLink(intent)
+        LauncherDestination.fromIntent(intent)?.let { pendingLauncherDestination = it }
     }
 
     private fun receiveKickLink(intent: Intent) {
@@ -176,6 +178,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("pending_kick_link", pendingKickLink)
+        outState.putString("pending_launcher_route", pendingLauncherDestination?.route)
         super.onSaveInstanceState(outState)
     }
 
@@ -228,8 +231,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) receiveKickLink(intent)
-        else pendingKickLink = savedInstanceState.getString("pending_kick_link")
+        if (savedInstanceState == null) {
+            receiveKickLink(intent)
+            pendingLauncherDestination = LauncherDestination.fromIntent(intent)
+        } else {
+            pendingKickLink = savedInstanceState.getString("pending_kick_link")
+            val route = savedInstanceState.getString("pending_launcher_route")
+            pendingLauncherDestination = LauncherDestination.entries.firstOrNull { it.route == route }
+        }
         if (savedInstanceState == null && intent.action == RecordingDownloadService.ACTION_OPEN_DOWNLOADS) {
             openDownloadsRequested = true
         }
@@ -544,6 +553,15 @@ fun KickApp(restorePending: Boolean = false) {
         if (pendingLink != null && canOpenLink) {
             pipActivity.pendingKickLink = null
             incomingKickLink(pendingLink)?.let(openLatestWebLink)
+        }
+    }
+    val launcherDestination = pipActivity?.pendingLauncherDestination
+    LaunchedEffect(launcherDestination, canOpenLink) {
+        if (launcherDestination != null && canOpenLink) {
+            pipActivity.pendingLauncherDestination = null
+            activeClipId = null
+            if (playerHost.isChannelVisible) playerHost.minimize()
+            navController.navigate(launcherDestination.route) { launchSingleTop = true }
         }
     }
     val navType =

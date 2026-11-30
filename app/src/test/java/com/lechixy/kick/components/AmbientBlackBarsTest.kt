@@ -94,6 +94,21 @@ class AmbientBlackBarsTest {
     }
 
     @Test
+    fun coloredCropKeepsItsAlignmentThroughBriefChangesAndWhileWaitingAfterSeek() {
+        val tracker = VideoBarTracker(VideoBarOptions(removeHorizontal = true))
+        val initial = VideoBars(top = 0.125f)
+        val change = VideoBars(top = 0.25f)
+        repeat(4) { tracker.update(initial, 100, 80, paused = false) }
+        assertEquals(initial, tracker.bars)
+
+        repeat(5) { assertEquals(initial, tracker.update(VideoBars.None, 100, 80, paused = false)) }
+        repeat(7) { assertEquals(initial, tracker.update(change, 100, 80, paused = false)) }
+        tracker.resetCandidates()
+        repeat(7) { assertEquals(initial, tracker.update(change, 100, 80, paused = false)) }
+        assertEquals(change, tracker.update(change, 100, 80, paused = false))
+    }
+
+    @Test
     fun removingOneAxisLeavesTheOtherAxisMasked() {
         val options = VideoBarOptions(preserve = true, removeHorizontal = true)
         val bars = VideoBars(top = 0.10f, bottom = 0.15f, left = 0.05f, right = 0.08f)

@@ -259,9 +259,22 @@ class PlayerAmbientPlaybackTest {
                 }
                 playback.onMain { allowCrop = true }
                 playback.await("restored crop") { state.barLayout.crop.left > 0f }
-                playback.onMain { seekWhilePaused(3_500L) }
+                playback.onMain {
+                    showAmbient = true
+                    mode = PlayerAmbientMode.Dynamic
+                }
+                playback.await("ambient frame before seeking") { state.frame is AmbientFrame.Palette }
+                val (lastFrame, lastCrop) = playback.onMain {
+                    buffering = true
+                    seekWhilePaused(3_500L)
+                    state.frame to state.barLayout.crop
+                }
+                playback.await("seek frame available while ambient capture is held") { hasSeekFrame() }
+                assertSame(lastFrame, playback.onMain { state.frame })
+                assertEquals(lastCrop, playback.onMain { state.barLayout.crop })
+                playback.onMain { buffering = false }
                 playback.await("no bars after a paused seek") {
-                    hasSeekFrame() && state.barLayout.crop.isEmpty && state.bounds?.videoInWindow?.height == raw.height
+                    state.frame !== lastFrame && state.barLayout.crop.isEmpty && state.bounds?.videoInWindow?.height == raw.height
                 }
                 assertTrue(AndroidColor.green(playback.readWindowPixel(x - 10, raw.top.toInt() + 8)) > 125)
             }
@@ -417,6 +430,7 @@ class PlayerAmbientPlaybackTest {
         var fps by mutableIntStateOf(30)
         var darkTheme by mutableStateOf(false)
         var showAmbient by mutableStateOf(true)
+        var buffering by mutableStateOf(false)
         var zoom by mutableStateOf(PlayerVideoZoom())
         var barOptions by mutableStateOf(VideoBarOptions(preserve = true))
         var allowCrop by mutableStateOf(true)
@@ -456,7 +470,7 @@ class PlayerAmbientPlaybackTest {
                     TrackAmbientVideoLayout(state, texture, { zoom }) { coordinates }
                     CapturePlayerAmbient(
                         state, texture, ambientMode, fps, firstFrame > 0 && showAmbient, playing, "fixture", "fixture", firstFrame, seek,
-                        barOptions = barOptions, allowCrop = allowCrop && firstFrame > 0,
+                        buffering = buffering, barOptions = barOptions, allowCrop = allowCrop && firstFrame > 0,
                     )
                     Box(Modifier.fillMaxSize().background(Color.Black).onGloballyPositioned {
                         coordinates = it

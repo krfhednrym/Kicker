@@ -1,6 +1,7 @@
 package com.lechixy.kick
 
 import android.app.Application
+import com.lechixy.kick.data.account.AccountGraph
 import com.lechixy.kick.data.settings.local.SettingsBackupManager
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +19,8 @@ class KickApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         com.lechixy.kick.data.favorites.local.FavoriteUsersStore.init(this)
-        com.lechixy.kick.data.account.AccountGraph.init(this)
+        AccountGraph.init(this)
+        applicationScope.launch { publishLauncherShortcuts(this@KickApplication, AccountGraph.auth.session) }
         com.lechixy.kick.data.player.local.PlaybackProgressStore.init(this)
         com.lechixy.kick.data.player.local.WatchHistoryStore.init(this)
         com.lechixy.kick.data.player.local.RecordingDownloadQueue.init(this)

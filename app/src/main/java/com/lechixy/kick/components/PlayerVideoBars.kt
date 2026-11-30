@@ -128,11 +128,11 @@ private fun colorDistance(a: Int, b: Int) = maxOf(
     abs((a and 255) - (b and 255)),
 )
 
-internal class VideoBarTracker {
-    private val top = Edge()
-    private val bottom = Edge()
-    private val left = Edge()
-    private val right = Edge()
+internal class VideoBarTracker(options: VideoBarOptions = VideoBarOptions()) {
+    private val top = Edge(options.detectColored && options.removeHorizontal)
+    private val bottom = Edge(options.detectColored && options.removeHorizontal)
+    private val left = Edge(options.detectColored && options.removeVertical)
+    private val right = Edge(options.detectColored && options.removeVertical)
 
     var bars = VideoBars.None
         private set
@@ -147,10 +147,21 @@ internal class VideoBarTracker {
         return bars
     }
 
-    private class Edge {
+    fun resetCandidates() {
+        top.resetCandidate()
+        bottom.resetCandidate()
+        left.resetCandidate()
+        right.resetCandidate()
+    }
+
+    private class Edge(private val stabilizeCrop: Boolean) {
         private var confirmed = 0f
         private var candidate = 0f
         private var frames = 0
+
+        fun resetCandidate() {
+            frames = 0
+        }
 
         fun update(next: Float, depth: Int, paused: Boolean): Float {
             fun agrees(a: Float, b: Float) = when {
@@ -163,9 +174,21 @@ internal class VideoBarTracker {
             } else if (agrees(next, confirmed)) {
                 frames = 0
             } else {
-                frames = if (frames > 0 && agrees(next, candidate)) frames + 1 else 1
-                candidate = next
-                if (frames >= if (next == 0f) 2 else 3) {
+                if (frames > 0 && agrees(next, candidate)) {
+                    frames++
+                } else {
+                    frames = 1
+                    candidate = next
+                }
+                // A moving scene can briefly resemble a solid bar or hide its boundary.
+                // Require a longer run before moving an already cropped video.
+                val requiredFrames = when {
+                    stabilizeCrop && confirmed > 0f -> 8
+                    stabilizeCrop -> 4
+                    next == 0f -> 2
+                    else -> 3
+                }
+                if (frames >= requiredFrames) {
                     confirmed = next
                     frames = 0
                 }

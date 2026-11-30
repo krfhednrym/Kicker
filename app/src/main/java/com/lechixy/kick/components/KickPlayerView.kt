@@ -1030,6 +1030,7 @@ fun KickPlayerView(
         mediaUrl = activePlaybackUrl,
         firstFrame = ambientFirstFrame,
         seek = ambientSeek,
+        buffering = isBuffering,
         barOptions = barOptions,
         allowCrop = canCrop,
         keepFrameWhenHidden = hostedAmbient != null && isMini && !isInPipMode,
