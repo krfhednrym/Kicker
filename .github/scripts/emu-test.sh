@@ -60,6 +60,21 @@ done
 sleep 5
 alive
 adb exec-out screencap -p > "$OUT/final.png"
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb pull /sdcard/ui.xml "$OUT/ui-final.xml" >/dev/null 2>&1
+echo "================ VISIBLE TEXT ON FINAL SCREEN ================"
+python3 - "$OUT/ui-final.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+seen = []
+for n in ET.parse(sys.argv[1]).iter('node'):
+    for key in ('text', 'content-desc'):
+        v = (n.get(key) or '').strip()
+        if v and v not in seen:
+            seen.append(v)
+            print(f"{key}: {v} | class={n.get('class')} clickable={n.get('clickable')} bounds={n.get('bounds')}")
+print('total distinct labels:', len(seen))
+PY
+echo "================ END VISIBLE TEXT ================"
 
 adb logcat -d -b all > "$OUT/logcat-all.txt"
 adb logcat -d -b crash > "$OUT/logcat-crash.txt"
