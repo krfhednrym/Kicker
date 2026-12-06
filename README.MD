@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-53FC18?style=flat-square" alt="License: MIT"></a>
-  <a href="app/build.gradle.kts"><img src="https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&amp;logo=android&amp;logoColor=white" alt="Android 11 or newer"></a>
+  <a href="app/build.gradle.kts"><img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=flat-square&amp;logo=android&amp;logoColor=white" alt="Android 10 or newer"></a>
   <a href="https://github.com/lechixy/Kicker/releases"><img src="https://img.shields.io/github/v/release/lechixy/Kicker?style=flat-square&amp;include_prereleases&amp;label=release" alt="Latest GitHub release, including prereleases"></a>
   <a href="https://github.com/lechixy/Kicker/releases"><img src="https://img.shields.io/github/downloads/lechixy/Kicker/total?style=flat-square" alt="GitHub downloads"></a>
   <a href="https://github.com/lechixy/Kicker/issues"><img src="https://img.shields.io/github/issues/lechixy/Kicker?style=flat-square" alt="Open issues"></a>

@@ -37,7 +37,7 @@ android {
 
     defaultConfig {
         applicationId = "com.lechixy.kicker"
-        minSdk = 30
+        minSdk = 29
         targetSdk = 36
         versionCode = 4
         versionName = "1.3.0"
