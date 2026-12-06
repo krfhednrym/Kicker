@@ -210,7 +210,7 @@ fun DeveloperToolsOverlay(
         val manager = activity.getSystemService(WindowManager::class.java)
         var xFraction = savedPosition.first.coerceIn(0f, 1f)
         var yFraction = savedPosition.second.coerceIn(0f, 1f)
-        val windowBounds = manager.currentWindowMetrics.bounds
+        val windowBounds = manager.windowBoundsCompat()
         val maxPanelWidth = with(density) { windowBounds.width().toDp() - 16.dp }
         val maxPanelHeight = with(density) { windowBounds.height().toDp() - 48.dp }
         val expandedWidth = with(density) { minOf(340.dp, maxPanelWidth).roundToPx() }
@@ -292,7 +292,7 @@ fun DeveloperToolsOverlay(
             }
         }
         fun resizeWindow(isExpanded: Boolean) {
-            val bounds = manager.currentWindowMetrics.bounds
+            val bounds = manager.windowBoundsCompat()
             params.width = if (isExpanded) expandedWidth else collapsedWidth
             params.height = if (isExpanded) expandedHeight else collapsedHeight
             // Growing content must not continuously move the window's anchor. Clamp only once
@@ -336,7 +336,7 @@ fun DeveloperToolsOverlay(
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).heightIn(min = 48.dp).pointerInput(Unit) {
                         detectDragGestures(onDragEnd = { savePosition() }, onDragCancel = { savePosition() }) { change, amount ->
                             change.consume()
-                            val bounds = manager.currentWindowMetrics.bounds
+                            val bounds = manager.windowBoundsCompat()
                             val roomX = (bounds.width() - params.width).coerceAtLeast(0)
                             val roomY = (bounds.height() - params.height).coerceAtLeast(0)
                             params.x = (params.x + amount.x.toInt()).coerceIn(0, roomX)
@@ -424,4 +424,13 @@ fun DeveloperToolsOverlay(
             view.disposeComposition()
         }
     }
+}
+
+/** WindowManager.currentWindowMetrics only exists on Android 11+; fall back to the real display size on Android 10. */
+@Suppress("DEPRECATION")
+private fun WindowManager.windowBoundsCompat(): android.graphics.Rect {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) return currentWindowMetrics.bounds
+    val metrics = android.util.DisplayMetrics()
+    defaultDisplay.getRealMetrics(metrics)
+    return android.graphics.Rect(0, 0, metrics.widthPixels, metrics.heightPixels)
 }

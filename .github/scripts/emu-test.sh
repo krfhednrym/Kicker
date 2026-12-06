@@ -51,7 +51,13 @@ tap_text "Get started" 90; sleep 3; alive
 tap_text "Skip for now" 30; sleep 3; alive
 tap_text "^Continue" 30; sleep 3; alive
 tap_text "Open (the )?app|Open Kicker|Start" 30; sleep 5; alive
-sleep 20
+sleep 15
+alive
+# Visit the other bottom tabs so a crash on any of them shows up in the log too.
+for tab in "^Search$" "^Browse$" "^Following$" "^You$" "^Home$"; do
+  tap_text "$tab" 15 && { sleep 4; alive; }
+done
+sleep 5
 alive
 adb exec-out screencap -p > "$OUT/final.png"
 

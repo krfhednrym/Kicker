@@ -1,6 +1,8 @@
 package com.lechixy.kick.util
 
+import android.os.Build
 import android.text.format.DateUtils
+import androidx.annotation.RequiresApi
 import android.icu.number.NumberFormatter
 import android.icu.number.Notation
 import android.icu.number.Precision
@@ -15,9 +17,25 @@ import com.lechixy.kick.data.channel.model.VideoThumbnail
 
 object FormatUtils {
 
-    private val compactNumbers by lazy {
-        NumberFormatter.with().notation(Notation.compactShort()).precision(Precision.maxFraction(1))
+    /** android.icu.number.* only exists on Android 11+; Android 10 uses CompactDecimalFormat (API 24+). */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private object ModernCompactFormat {
+        private val formatter by lazy {
+            NumberFormatter.with().notation(Notation.compactShort()).precision(Precision.maxFraction(1))
+        }
+
+        fun format(locale: Locale, value: Number): String = formatter.locale(locale).format(value).toString()
     }
+
+    private fun compact(locale: Locale, value: Number): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            ModernCompactFormat.format(locale, value)
+        } else {
+            android.icu.text.CompactDecimalFormat
+                .getInstance(locale, android.icu.text.CompactDecimalFormat.CompactStyle.SHORT)
+                .apply { maximumFractionDigits = 1 }
+                .format(value.toDouble())
+        }
 
     fun formatViewersCount(count: Int?, locale: Locale = Locale.getDefault()): String =
         formatInteger(count?.toLong() ?: 0, locale)
@@ -26,11 +44,11 @@ object FormatUtils {
         NumberFormat.getIntegerInstance(locale).format(count)
 
     fun formatCompactCount(count: Long, locale: Locale): String =
-        compactNumbers.locale(locale).format(count).toString()
+        compact(locale, count)
 
     fun formatFollowersCount(countStr: String?, locale: Locale = Locale.getDefault()): String {
         val count = countStr?.toBigDecimalOrNull() ?: return NumberFormat.getIntegerInstance(locale).format(0)
-        return compactNumbers.locale(locale).format(count).toString()
+        return compact(locale, count)
     }
 
     // Tarihi UTC olarak parse eder ve Epoch millis döndürür
