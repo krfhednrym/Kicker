@@ -287,8 +287,13 @@ fun KickPlayerView(
             ).getLiveDvrUrl(detail.slug, livestream.vodId)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // The primary live stream can still use its own seekable window.
+            val reason = com.lechixy.kick.util.describeLoadFailure(e)
+            android.util.Log.w("KickerResolve", "live DVR url failed: $reason", e)
+            if (com.lechixy.kick.BuildConfig.DEBUG) {
+                Toast.makeText(context, "DVR: $reason", Toast.LENGTH_LONG).show()
+            }
         }
     }
 

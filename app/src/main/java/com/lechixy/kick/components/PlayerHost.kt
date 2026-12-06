@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastForEach
@@ -1360,10 +1361,12 @@ private fun PlayerSurface(
     var resolvedDuration by rememberSaveable(recording?.id) { mutableStateOf(recording?.durationMs ?: 0L) }
     var resolvedTitle by rememberSaveable(recording?.id) { mutableStateOf(recording?.title.orEmpty()) }
     var loadError by remember(recording?.id) { mutableStateOf<String?>(null) }
+    var loadDetail by remember(recording?.id) { mutableStateOf<String?>(null) }
     var retry by remember(recording?.id) { mutableStateOf(0) }
     LaunchedEffect(recording?.id, retry) {
         if (recording == null || !resolvedUrl.isNullOrBlank()) return@LaunchedEffect
         loadError = null
+        loadDetail = null
         try {
             val repository = KickRepository(
                 KickNetwork.api
@@ -1376,8 +1379,10 @@ private fun PlayerSurface(
             host.updateRecordingMetadata(recording.id, resolvedTitle, resolvedDuration)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             loadError = "Kayıt yüklenemedi. Tekrar dene"
+            loadDetail = com.lechixy.kick.util.describeLoadFailure(e)
+            android.util.Log.e("KickerResolve", "resolveRecording failed: $loadDetail", e)
         }
     }
     val playbackUrl = if (recording != null) resolvedUrl else channel?.playbackUrl
@@ -1453,7 +1458,13 @@ private fun PlayerSurface(
             }
             if (recording != null) {
                 if (loadError == null) AppLoadingIndicator()
-                else TextButton(onClick = { retry++ }) { Text(loadError.orEmpty()) }
+                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TextButton(onClick = { retry++ }) { Text(loadError.orEmpty()) }
+                    loadDetail?.let {
+                        Text(it, color = Color.Gray, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 24.dp))
+                    }
+                }
             }
             if (!isInPipMode && host.expansionSource == null) {
                 ShellChrome(mode = mode, onMinimize = {
